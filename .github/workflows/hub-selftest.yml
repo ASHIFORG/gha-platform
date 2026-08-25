@@ -1,0 +1,33 @@
+name: Hub self-test
+
+on:
+  pull_request:
+    paths: ['.github/workflows/container-build.yml', 'actions/**']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: read
+
+jobs:
+  build-no-push:
+    uses: ./.github/workflows/container-build.yml
+    with:
+      image-name: selftest
+      context: tests/fixtures/minimal
+      dockerfile: tests/fixtures/minimal/Dockerfile
+      push: false
+
+  assert:
+    needs: build-no-push
+    runs-on: ubuntu-latest
+    steps:
+      - name: Assert a digest was produced
+        env:
+          DIGEST: ${{ needs.build-no-push.outputs.digest }}
+        run: |
+          set -euo pipefail
+          case "$DIGEST" in
+            sha256:*) echo "OK digest: $DIGEST" ;;
+            *) echo "::error::expected sha256 digest, got '$DIGEST'"; exit 1 ;;
+          esac

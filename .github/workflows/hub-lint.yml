@@ -1,0 +1,39 @@
+name: Hub lint
+
+on:
+  pull_request:
+    paths: ['.github/workflows/**', 'actions/**']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  actionlint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Run actionlint
+        run: |
+          bash <(curl -sS https://raw.githubusercontent.com/rhysd/actionlint/main/scripts/download-actionlint.bash)
+          ./actionlint -color -shellcheck=shellcheck
+
+  composite-schema:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Every composite run step must declare a shell
+        run: |
+          set -euo pipefail
+          sudo wget -qO /usr/local/bin/yq https://github.com/mikefarah/yq/releases/latest/download/yq_linux_amd64
+          sudo chmod +x /usr/local/bin/yq
+          fail=0
+          shopt -s nullglob
+          for f in actions/*/action.yml; do
+            for key in name description runs; do
+              yq -e ".$key" "$f" >/dev/null 2>&1 || { echo "::error file=$f::missing '$key'"; fail=1; }
+            done
+            missing=$(yq '[.runs.steps[]? | select(has("run")) | select(has("shell") | not)] | length' "$f")
+            [ "$missing" = "0" ] || { echo "::error file=$f::$missing run step(s) missing shell"; fail=1; }
+          done
+          exit $fail
